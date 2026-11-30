@@ -72,24 +72,7 @@ def save_example(path, context, target, prediction, mask):
     Image.fromarray(np.concatenate([rgb(context), target_rgb, rgb(prediction), mask_rgb, overlay], axis=1)).save(path)
 
 
-@torch.inference_mode()
-def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0.15,
-             checkpoint_training_sigma=0.5, seed=0, batch_size=32, order=1, examples=6,
-             device=None):
-    from hydra import compose, initialize_config_dir
-    from hydra.utils import instantiate
-    from omegaconf import OmegaConf
-    from agent import Agent
-    from models.diffusion import DiffusionSampler
-
-    checkpoint, dataset_path, output = Path(checkpoint).resolve(), Path(dataset_path).resolve(), Path(output).resolve()
-    if not checkpoint.is_file():
-        raise FileNotFoundError(checkpoint)
-    if not (dataset_path / "info.pt").is_file():
-        raise FileNotFoundError(f"Missing dataset metadata: {dataset_path / 'info.pt'}")
-    if batch_size < 1:
-        raise ValueError("batch_size must be positive")
-    output.mkdir(parents=True, exist_ok=False)
+def seed_everything(seed):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -97,6 +80,16 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0
         torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
+
+
+def load_model(checkpoint, config_path=None, sigma_data=0.15, order=1, device=None):
+    """(resolved config, agent in eval mode, next-frame sampler) for a run's checkpoint."""
+    from hydra import compose, initialize_config_dir
+    from hydra.utils import instantiate
+    from omegaconf import OmegaConf
+    from agent import Agent
+    from models.diffusion import DiffusionSampler
+
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     OmegaConf.register_new_resolver("eval", eval, replace=True)
     if config_path:
@@ -107,10 +100,28 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0
     cfg.agent.denoiser.sigma_data = sigma_data
     cfg.world_model_env.diffusion_sampler.order = order
     OmegaConf.resolve(cfg)
-    OmegaConf.save(cfg, output / "config.yaml")
     agent = Agent(instantiate(cfg.agent, num_actions=cfg.env.num_actions)).to(device).eval()
     agent.load(checkpoint, load_rew_end_model=False, load_actor_critic=False)
-    sampler = DiffusionSampler(agent.denoiser, cfg.world_model_env.diffusion_sampler)
+    return cfg, agent, DiffusionSampler(agent.denoiser, cfg.world_model_env.diffusion_sampler)
+
+
+@torch.inference_mode()
+def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0.15,
+             checkpoint_training_sigma=0.5, seed=0, batch_size=32, order=1, examples=6,
+             device=None):
+    from omegaconf import OmegaConf
+
+    checkpoint, dataset_path, output = Path(checkpoint).resolve(), Path(dataset_path).resolve(), Path(output).resolve()
+    if not checkpoint.is_file():
+        raise FileNotFoundError(checkpoint)
+    if not (dataset_path / "info.pt").is_file():
+        raise FileNotFoundError(f"Missing dataset metadata: {dataset_path / 'info.pt'}")
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    output.mkdir(parents=True, exist_ok=False)
+    seed_everything(seed)
+    cfg, agent, sampler = load_model(checkpoint, config_path, sigma_data, order, device)
+    OmegaConf.save(cfg, output / "config.yaml")
     dataset = Dataset(dataset_path)
     dataset.load_from_default_path()
     num_cond = cfg.agent.denoiser.inner_model.num_steps_conditioning
@@ -158,6 +169,7 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0
         "training_ttc_loss_weight": float(OmegaConf.select(cfg, "agent.denoiser.ttc_loss_weight", default=0.0)),
         "training_dense_bottleneck_dim": int(OmegaConf.select(cfg, "agent.denoiser.inner_model.dense_bottleneck_dim", default=0)),
         "training_kinemamba_unet": bool(OmegaConf.select(cfg, "agent.denoiser.inner_model.kinemamba_unet", default=False)),
+        "training_autoregressive_steps": int(OmegaConf.select(cfg, "denoiser.training.num_autoregressive_steps", default=1)),
         "dataset": str(dataset_path), "seed": seed, "batch_size": batch_size,
         "sampler_order": order, "conditioning_frames": num_cond,
         "episodes": len(episode_rows), "dataset_episodes": dataset.num_episodes,

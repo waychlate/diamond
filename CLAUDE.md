@@ -18,6 +18,8 @@ Match KineMamba wherever a setting means the same thing in both models:
 - **Vehicle mask:** `src/vehicle_mask.py` is a verbatim copy of KineMamba's `src/mask_utils.py` at commit 0c7566d. Keep it identical to the original.
 - **Vehicle weighting:** per-pixel weights `1 + gain · mask`, with gain 40 (KineMamba uses a flat 40, confirmed by its author). The earlier gain-20 smoke run is a side comparison only.
 - **Context:** 20 frames. DIAMOND conditions on all 20 (`num_steps_conditioning: 20`, with `cond_channels: 240` so the action embedding divides evenly). Both models are scored on targets from frame 20 onward.
+- **Teacher forcing:** KineMamba trains single-step on ground-truth context. DIAMOND's default (`num_autoregressive_steps: 1`) adds a second target conditioned on its own detached prediction, so runs for the comparison pass `--autoregressive-steps 0`. The pixels-only `cv_kinemamba_unet_gain40` run used the default 1.
+- **Training seed:** KineMamba uses `SEED = 42` for every fold, DIAMOND uses the fold index. Left as is: the data is the same through the shared fold list, and different architectures can't share weights or batch order anyway.
 - **Training loss:** the vehicle-weighted pixel MAE is the only loss, and TTC is trained with MAE too, as in KineMamba.
 - **Headline metric:** pixel MAE, both unmasked and masked (see `CONTEXT.md`), on next-frame prediction, with TTC MAE alongside.
 - **Pixel scale:** KineMamba normalizes pixels to [-0.5, 0.5] (`x/255 - 0.5`), while DIAMOND uses [-1, 1]. The MAE formulas are the same, so the same image error gives DIAMOND an MAE twice as large. Halve DIAMOND's pixel MAE before putting it next to KineMamba's.
@@ -37,6 +39,7 @@ When a change could affect fairness and these rules don't settle it, ask the use
 
 - **Vocabulary:** `CONTEXT.md` is the glossary. Use its terms.
 - **Pixel CV workflow:** `docs/pixel_evaluation.md` describes the workflow, and `slurm/README.md` describes the jobs.
+- **KineMamba-shaped model:** `docs/kinemamba_unet.md` documents the architecture, parameter counts, the trained runs and the 20-step rollout evaluation (`scripts/evaluate_rollout.py`).
 - **Training loss:** `src/models/diffusion/denoiser.py`.
 - **TTC head:** `src/models/ttc_head.py` is KineMamba's TTCPredictor MLP (1024→256→128→1, ReLU, dropout 0.2, 295,425 params), fed the 64×6×40 bottleneck average-pooled to 64×2×8 = 1024 features. Heads trained before this change (conv + MLP, 492,545 params, including the 0.790 s smoke result) cannot be loaded with it. Two ways to train it: separately on a frozen denoiser (`scripts/train_latent_ttc.py`), or jointly with the denoiser (`--ttc-loss-weight` > 0, see `ttc_loss_weight` in `src/models/diffusion/denoiser.py`), as KineMamba does; the joint head is scored by `scripts/evaluate_ttc.py` into `ttc_eval/`.
 - **`viz/`:** local copies of cluster results, pulled with rsync. Treat it as data, not source.

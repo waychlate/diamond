@@ -12,6 +12,9 @@ script are needed. The older data/TTC jobs still use the submission directory's
 | --- | --- |
 | `eval_pixels.sh` | Existing-checkpoint masked/unmasked pixel MAE |
 | `cross_validate_pixels.sh` | Five fresh DIAMOND runs with vehicle-weighted pixel MAE added to diffusion MSE, followed by pixel evaluation |
+| `cross_validate_kinemamba_unet.sh` | KineMamba-shaped DIAMOND, pixel + TTC trained jointly, teacher-forced; see `docs/kinemamba_unet.md` |
+| `eval_best.sh` | One-step pixel MAE of a run's `best.pt` (`R`, `DATA` override the run) |
+| `eval_rollout.sh` | 20-step autoregressive rollout of a run's checkpoint (`R`, `CKPT`, `HORIZON`) |
 | `data/convert_dataset.sh` | Existing raw dataset conversion job |
 | `ttc/train_latent_ttc.sh` | Existing latent TTC head training job |
 | `ttc/eval_euler.sh` | Existing Euler TTC evaluation job |

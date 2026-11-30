@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def training_command(dataset, run, fold, *, resume=False, epochs=50, workers=8,
                      pixel_mask_gain=0.0, pixel_mae_weight=0.0, diffusion_mse_weight=1.0, ttc_loss_weight=0.0,
-                     dense_bottleneck_dim=0, kinemamba_unet=False):
+                     dense_bottleneck_dim=0, kinemamba_unet=False, autoregressive_steps=1):
     command = [sys.executable, str(ROOT / "src/main.py"),
                f"static_dataset.path={dataset}", f"hydra.run.dir={run}",
                "initialization.path_to_ckpt=null", "agent.denoiser.sigma_data=0.15",
@@ -29,6 +29,9 @@ def training_command(dataset, run, fold, *, resume=False, epochs=50, workers=8,
                # KineMamba-shaped U-Net at KineMamba's encoder widths (noise in every block, actions at the bottleneck).
                f"agent.denoiser.inner_model.kinemamba_unet={kinemamba_unet}",
                *(["agent.denoiser.inner_model.channels=[128,192,256,256]"] if kinemamba_unet else []),
+               # Extra training steps that condition on the model's own (detached) prediction; DIAMOND's default is 1,
+               # 0 is single-step teacher forcing as in KineMamba.
+               f"denoiser.training.num_autoregressive_steps={autoregressive_steps}",
                # The reward/end model is not used for pixels or TTC and took half of each epoch.
                "rew_end_model.training.start_after_epochs=999999",
                # Keep a checkpoint every 5 epochs (the last 11 are kept), so the epoch curve survives.
@@ -66,6 +69,10 @@ def run_fold(args):
         saved = OmegaConf.select(previous, "agent.denoiser.inner_model.kinemamba_unet", default=False)
         if bool(saved) != args.kinemamba_unet:
             raise ValueError(f"Cannot resume with changed kinemamba_unet: saved {saved}, requested {args.kinemamba_unet}")
+        saved = OmegaConf.select(previous, "denoiser.training.num_autoregressive_steps", default=1)
+        if int(saved) != args.autoregressive_steps:
+            raise ValueError(f"Cannot resume with changed autoregressive steps: saved {saved}, "
+                             f"requested {args.autoregressive_steps}")
     subprocess.run(training_command(dataset, run, args.fold, resume=args.resume,
                                    epochs=args.epochs, workers=args.workers,
                                    pixel_mask_gain=args.pixel_mask_gain,
@@ -73,7 +80,8 @@ def run_fold(args):
                                    diffusion_mse_weight=args.diffusion_mse_weight,
                                    ttc_loss_weight=args.ttc_loss_weight,
                                    dense_bottleneck_dim=args.dense_bottleneck_dim,
-                                   kinemamba_unet=args.kinemamba_unet), cwd=ROOT, check=True)
+                                   kinemamba_unet=args.kinemamba_unet,
+                                   autoregressive_steps=args.autoregressive_steps), cwd=ROOT, check=True)
     evaluation = run / "pixel_eval"
     if (evaluation / "summary.json").is_file():
         print(f"Fold evaluation already complete: {evaluation}")
@@ -105,7 +113,7 @@ def aggregate(output):
             raise FileNotFoundError(f"All five folds must finish before aggregation; missing {path}")
         summaries.append(json.loads(path.read_text()))
     for setting in ("training_pixel_mask_gain", "training_pixel_mae_weight", "training_diffusion_mse_weight", "training_ttc_loss_weight",
-                    "training_dense_bottleneck_dim", "training_kinemamba_unet"):
+                    "training_dense_bottleneck_dim", "training_kinemamba_unet", "training_autoregressive_steps"):
         if len({summary.get(setting) for summary in summaries}) != 1:
             raise ValueError(f"Cannot aggregate folds trained with different {setting}")
     result = {"folds": 5, "fold_results": summaries,
@@ -147,6 +155,8 @@ if __name__ == "__main__":
                         help="> 0 adds a dense bottleneck of this width (1024 adds 31.5M parameters)")
     parser.add_argument("--kinemamba-unet", action="store_true",
                         help="KineMamba-shaped U-Net, widths [128,192,256,256]; needs --dense-bottleneck-dim > 0")
+    parser.add_argument("--autoregressive-steps", type=int, default=1, choices=(0, 1),
+                        help="0 = single-step teacher forcing (KineMamba); 1 = DIAMOND's default")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--aggregate", action="store_true")
     args = parser.parse_args()

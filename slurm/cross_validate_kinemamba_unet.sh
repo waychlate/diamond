@@ -4,7 +4,9 @@
 #SBATCH --error=/blue/iruchkin/khek.do/diamond_pixel_results/logs/kmunet_cv_%A_%a.err
 #SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --mail-user=khek.do@ufl.edu
-# KineMamba-shaped U-Net (see CLAUDE.md). Fold 0 only; --array=0-4 for the full CV.
+# KineMamba-shaped U-Net (see CLAUDE.md), pixel MAE + TTC MAE trained jointly with weights 1 and 1 as in KineMamba
+# (--loss-b 1 --loss-c 1), single-step teacher-forced training (--autoregressive-steps 0) as in KineMamba.
+# Fold 0 only; --array=0-4 for the full CV.
 # Timing run first: sbatch --export=ALL,EPOCHS=1 <this script> (writes to a separate _timing_e1 directory).
 # Resume an existing run: sbatch --export=ALL,RESUME=1 <this script>
 #SBATCH --array=0
@@ -36,12 +38,14 @@ python -u scripts/prepare_pixel_data.py \
 # For a new experiment, change --output instead.
 python -u scripts/cross_validate_pixels.py \
     --data /blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold_full \
-    --output /blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_unet_gain40${EPOCHS:+_timing_e$EPOCHS} \
+    --output /blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_unet_ttc_gain40${EPOCHS:+_timing_e$EPOCHS} \
     --epochs ${EPOCHS:-25} \
     --workers 8 \
     --pixel-mask-gain 40 \
     --pixel-mae-weight 1.0 \
     --diffusion-mse-weight 0 \
+    --ttc-loss-weight 1.0 \
     --batch-size 32 \
     --dense-bottleneck-dim 1024 \
-    --kinemamba-unet ${RESUME:+--resume}
+    --kinemamba-unet \
+    --autoregressive-steps 0 ${RESUME:+--resume}

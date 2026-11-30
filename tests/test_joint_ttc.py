@@ -11,11 +11,11 @@ from models.diffusion import Denoiser, DenoiserConfig, SigmaDistributionConfig
 from models.diffusion.inner_model import InnerModel, InnerModelConfig
 
 
-def real_denoiser(ttc_weight, dense_dim=0):
+def real_denoiser(ttc_weight, dense_dim=0, kinemamba_unet=False):
     torch.manual_seed(0)
     inner = InnerModelConfig(img_channels=3, num_steps_conditioning=2, cond_channels=8, depths=[1, 1, 1, 1],
                              channels=[8, 8, 8, 8], attn_depths=[0, 0, 0, 0], num_actions=5,
-                             dense_bottleneck_dim=dense_dim, img_size=[16, 32])
+                             dense_bottleneck_dim=dense_dim, img_size=[16, 32], kinemamba_unet=kinemamba_unet)
     denoiser = Denoiser(DenoiserConfig(inner, 0.15, 0.0, pixel_mask_gain=0.0, pixel_mae_weight=1.0,
                                        diffusion_mse_weight=0.0, ttc_loss_weight=ttc_weight, ttc_hidden_dim=16,
                                        ttc_dropout=0.0))
@@ -35,8 +35,8 @@ def batch(ttc=None, mask=None):
                  mask_padding=torch.ones(b, t, dtype=torch.bool) if mask is None else mask, info=info, segment_ids=[])
 
 
-def gradients(weight, data, dense_dim=0):
-    denoiser = real_denoiser(weight, dense_dim)
+def gradients(weight, data, dense_dim=0, kinemamba_unet=False):
+    denoiser = real_denoiser(weight, dense_dim, kinemamba_unet)
     torch.manual_seed(3)
     loss, logs = denoiser(data)
     loss.backward()
@@ -123,6 +123,20 @@ class KineMambaUNetTests(unittest.TestCase):
         self.assertTrue(torch.allclose(model(noisy, torch.zeros(1), obs, act_a),
                                        model(noisy, torch.zeros(1), obs, act_b)))
         self.assertEqual(model.extract_latent(obs, act_a).shape, (1, 16))
+
+    def test_joint_ttc_trains_the_encoder_bottleneck_and_action_embedding(self):
+        data = batch(ttc=[torch.tensor([1.0, 2.0, 3.0]), torch.tensor([4.0, 5.0, 6.0])])
+        _, _, plain = gradients(0.0, data, dense_dim=16, kinemamba_unet=True)
+        denoiser, logs, joint = gradients(1.0, data, dense_dim=16, kinemamba_unet=True)
+        self.assertIn("loss_ttc", logs)
+        self.assertEqual(denoiser.ttc_head.head[0].in_features, 16)
+        for prefix in ("inner_model.conv_in", "inner_model.unet.d_blocks", "inner_model.unet.mid_blocks",
+                       "inner_model.unet.dense_in", "inner_model.act_emb"):
+            changed = [n for n in joint if n.startswith(prefix) and not torch.allclose(plain[n], joint[n], atol=1e-6)]
+            self.assertTrue(changed, f"the TTC loss should change gradients under {prefix}")
+        for name, grad in plain.items():  # The decoder only learns from the pixel loss.
+            if name.startswith(("inner_model.unet.u_blocks", "inner_model.unet.skip_proj", "inner_model.conv_out")):
+                self.assertTrue(torch.allclose(grad, joint[name], atol=1e-6), name)
 
     def test_needs_the_dense_layer(self):
         with self.assertRaisesRegex(ValueError, "dense_bottleneck_dim"):
