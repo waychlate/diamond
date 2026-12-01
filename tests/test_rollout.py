@@ -6,7 +6,7 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from evaluate_rollout import episode_window, rollout
+from evaluate_rollout import episode_window, median_episode, rollout
 from data import Episode
 
 
@@ -44,6 +44,12 @@ class RolloutTests(unittest.TestCase):
         episode.end[3] = 1  # Frame 4 is the final one
         self.assertIsNotNone(episode_window(episode, 3, 2))
         self.assertIsNone(episode_window(episode, 3, 3))
+
+    def test_median_episode_uses_pooled_masked_mae_and_skips_episodes_without_vehicles(self):
+        def totals(error, weight):
+            return {"masked_absolute_error": error * weight, "mask_weight_channels": weight}
+        episodes = [totals(0.3, 10), totals(0.1, 5), totals(0.9, 0), totals(0.2, 20), totals(0.5, 1)]
+        self.assertEqual(median_episode(episodes), 3)  # MAEs 0.1, 0.2, 0.3, 0.5 -> lower median 0.2
 
 
 if __name__ == "__main__":
