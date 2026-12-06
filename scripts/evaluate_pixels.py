@@ -121,6 +121,7 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, sigma_data=0
     output.mkdir(parents=True, exist_ok=False)
     seed_everything(seed)
     cfg, agent, sampler = load_model(checkpoint, config_path, sigma_data, order, device)
+    device = agent.denoiser.device  # Inputs go where load_model put the model
     OmegaConf.save(cfg, output / "config.yaml")
     dataset = Dataset(dataset_path)
     dataset.load_from_default_path()

@@ -75,9 +75,9 @@ def main(args):
     out.mkdir(parents=True, exist_ok=True)
     name = f"{args.label}, " if args.label else ""
     n = summary["episodes"]
-    mae_figure(summary, rows, "unmasked_mae", f"{name}whole-frame MAE over the rollout ({n} episodes)",
+    mae_figure(summary, rows, "unmasked_mae", f"{name}unmasked (whole-frame) pixel MAE over the rollout ({n} episodes)",
                out / "rollout_unmasked_mae.png")
-    mae_figure(summary, rows, "masked_mae", f"{name}vehicle MAE over the rollout ({n} episodes)",
+    mae_figure(summary, rows, "masked_mae", f"{name}masked (vehicle) pixel MAE over the rollout ({n} episodes)",
                out / "rollout_masked_mae.png")
     frames_figure(np.load(rollout / "median_episode.npz"), args.steps, out / "rollout_frames.png")
     print(f"Wrote 3 figures to {out}")

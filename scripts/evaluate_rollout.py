@@ -56,6 +56,9 @@ def rollout(sample, frames, actions, num_cond, horizon, ttc_fn=None):
     return torch.stack(predictions, dim=1), (torch.stack(ttcs, dim=1) if ttcs else None)
 
 
+DIVIDER_WIDTH = 4  # Pixels of black between ground truth and prediction in rollout_XX.png
+
+
 def to_uint8(frames):
     """[-1, 1] (..., C, H, W) -> uint8 (..., H, W, C) on the CPU."""
     return frames.detach().cpu().clamp(-1, 1).add(1).mul(127.5).round().byte().movedim(-3, -1)
@@ -129,7 +132,9 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
                                      "unmasked_mae": row["unmasked_mae"], "masked_mae": row["masked_mae"]})
         for i in range(len(batch)):
             if offset + i < examples:
-                rows = [np.concatenate([t, p], axis=1) for t, p in zip(to_uint8(targets[i]), predictions_uint8[-1][i].numpy())]
+                divider = np.zeros((targets.shape[-2], DIVIDER_WIDTH, 3), dtype=np.uint8)  # Black line between the two
+                rows = [np.concatenate([t, divider, p], axis=1)
+                        for t, p in zip(to_uint8(targets[i]), predictions_uint8[-1][i].numpy())]
                 Image.fromarray(np.concatenate(rows, axis=0)).save(output / f"rollout_{offset + i:02d}.png")
 
     def metrics(totals):
