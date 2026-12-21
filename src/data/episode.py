@@ -1,4 +1,5 @@
 from __future__ import annotations
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -36,6 +37,8 @@ class Episode:
     @classmethod
     def load(cls, path: Path, map_location: Optional[torch.device] = None) -> Episode:
         raw = torch.load(Path(path), map_location=map_location, weights_only=False)
+        if "obs_zlib" in raw:  # Compressed by save(); older files store a plain obs tensor.
+            raw["obs"] = torch.frombuffer(bytearray(zlib.decompress(raw.pop("obs_zlib").numpy().tobytes())), dtype=torch.uint8).view(raw.pop("obs_shape"))
         d = {}
         for k, v in raw.items():
             if k == "obs" and isinstance(v, torch.Tensor) and v.dtype == torch.uint8:
@@ -57,13 +60,18 @@ class Episode:
         path.parent.mkdir(parents=True, exist_ok=True)
         d = {}
         for k, v in self.__dict__.items():
-            if k == "obs" and isinstance(v, torch.Tensor) and v.dtype != torch.uint8:
-                d[k] = v.add(1.0).div(2.0).mul(255.0).byte()
+            if k == "obs" and isinstance(v, torch.Tensor):
+                # uint8 frames zlib-compressed (level 1): highway frames shrink ~16x, decompressing an episode takes ~13 ms.
+                obs = v if v.dtype == torch.uint8 else v.add(1.0).div(2.0).mul(255.0).byte()
+                # Stored as a uint8 tensor: torch.save inflates a plain bytes object ~18x.
+                packed = bytearray(zlib.compress(obs.contiguous().numpy().tobytes(), 1))
+                d["obs_zlib"], d["obs_shape"] = torch.frombuffer(packed, dtype=torch.uint8), tuple(obs.shape)
             elif k == "info" and isinstance(v, dict):
                 info_d = {}
                 for ik, iv in v.items():
-                    if ik == "final_observation" and isinstance(iv, torch.Tensor) and iv.dtype != torch.uint8:
-                        info_d[ik] = iv.add(1.0).div(2.0).mul(255.0).byte()
+                    if ik == "final_observation" and isinstance(iv, torch.Tensor):
+                        # clone(): a view into the episode's frames would make torch.save write all of them again.
+                        info_d[ik] = iv.clone() if iv.dtype == torch.uint8 else iv.add(1.0).div(2.0).mul(255.0).byte()
                     else:
                         info_d[ik] = iv
                 d[k] = info_d

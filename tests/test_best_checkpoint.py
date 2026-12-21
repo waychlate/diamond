@@ -39,13 +39,16 @@ class BestCheckpointTests(unittest.TestCase):
                          "denoiser/test/loss_denoising": torch.tensor(pixel + weight * ttc)}]
 
             torch.nn.init.constant_(trainer.agent.weight, 1.0)
-            Trainer.save_best_agent(trainer, log(0.01, 0.8))   # pixel + ttc = 0.81, total = 0.09
+            Trainer.save_best_agent(trainer, log(0.01, 0.8))   # 0.5 * pixel + ttc = 0.805, total = 0.09
             torch.nn.init.constant_(trainer.agent.weight, 2.0)
             trainer.epoch = 2
-            Trainer.save_best_agent(trainer, log(0.001, 0.85))  # 0.851 is worse, although its total 0.086 is lower.
+            Trainer.save_best_agent(trainer, log(0.001, 0.85))  # 0.8505 is worse, although its total 0.086 is lower.
             record = json.loads((Path(temporary) / "best.json").read_text())
-            self.assertEqual((record["epoch"], record["metric"]), (1, "weighted_pixel_mae + ttc_mae"))
+            self.assertEqual((record["epoch"], record["metric"]), (1, "0.5 * weighted_pixel_mae + ttc_mae"))
             self.assertEqual(torch.load(Path(temporary) / "best.pt")["weight"].item(), 1.0)
+            trainer.epoch = 3
+            Trainer.save_best_agent(trainer, log(0.6, 0.5))  # 0.8 wins only because pixels are halved (unhalved 1.1).
+            self.assertEqual(json.loads((Path(temporary) / "best.json").read_text())["epoch"], 3)
 
     def test_record_from_another_metric_is_not_compared(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -55,6 +58,18 @@ class BestCheckpointTests(unittest.TestCase):
                                                "denoiser/test/loss_ttc": torch.tensor(0.8)}])
             self.assertEqual(json.loads((Path(temporary) / "best.json").read_text())["epoch"], 1)
 
+
+    def test_early_stop_counts_epochs_since_the_best(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            def stops(epoch, patience):
+                cfg = SimpleNamespace(training=SimpleNamespace(early_stop_patience=patience))
+                return Trainer.should_stop_early(SimpleNamespace(_cfg=cfg, _path_ckpt_dir=Path(temporary), epoch=epoch))
+
+            self.assertFalse(stops(9, 5))  # No best yet.
+            (Path(temporary) / "best.json").write_text(json.dumps({"epoch": 12, "test_loss": 0.1}))
+            self.assertFalse(stops(16, 5))
+            self.assertTrue(stops(17, 5))
+            self.assertFalse(stops(25, 0))  # 0 turns it off.
 
     def test_held_out_evaluation_runs_without_autograd(self):
         seen = []

@@ -226,7 +226,7 @@ class Trainer(StateDictMixin):
 
         num_epochs = self.num_epochs_collect + self._cfg.training.num_final_epochs
 
-        while self.epoch < num_epochs:
+        while self.epoch < num_epochs and not self.should_stop_early():
             self.epoch += 1
             start_time = time.time()
 
@@ -401,8 +401,9 @@ class Trainer(StateDictMixin):
     def save_best_agent(self, test_logs: Logs) -> None:
         """Keep checkpoints/best.pt: the epoch with the lowest held-out denoiser metric.
 
-        The metric is the mean test loss, or, when a TTC head is trained jointly, weighted pixel MAE + TTC MAE
-        with weight 1 whatever ttc_loss_weight is, as KineMamba selects its best.pt (val pixel_loss + ttc_loss).
+        The metric is the mean test loss, or, when a TTC head is trained jointly, 0.5 * weighted pixel MAE + TTC MAE
+        whatever the loss weights are, as KineMamba selects its best.pt (val pixel_loss + ttc_loss). The 0.5 puts
+        the pixel MAE on KineMamba's [-0.5, 0.5] scale, so pixels and TTC are balanced as in his selection.
         The test split is the CV fold's held-out data, as with KineMamba's best.pt (selected on its val fold).
         The previous best survives a resume through best.json.
         """
@@ -412,7 +413,7 @@ class Trainer(StateDictMixin):
 
         pixel, ttc = mean("loss_weighted_pixel_mae"), mean("loss_ttc")
         if pixel is not None and ttc is not None:
-            metric, loss = "weighted_pixel_mae + ttc_mae", pixel + ttc
+            metric, loss = "0.5 * weighted_pixel_mae + ttc_mae", 0.5 * pixel + ttc
         else:
             metric, loss = "loss_denoising", mean("loss_denoising")
         if loss is None:
@@ -425,6 +426,18 @@ class Trainer(StateDictMixin):
             save_with_backup(self.agent.state_dict(), self._path_ckpt_dir / "best.pt")
             record.write_text(json.dumps({"epoch": self.epoch, "metric": metric, "test_loss": loss}))
             print(f"New best denoiser test {metric} {loss:.5f} at epoch {self.epoch}")
+
+    def should_stop_early(self) -> bool:
+        """True once early_stop_patience epochs have passed without a new best.pt. Reads best.json, so it survives a resume."""
+        patience = self._cfg.training.early_stop_patience
+        record = self._path_ckpt_dir / "best.json"
+        if patience <= 0 or not record.is_file():
+            return False
+        best_epoch = json.loads(record.read_text())["epoch"]
+        if self.epoch - best_epoch < patience:
+            return False
+        print(f"Early stop at epoch {self.epoch}: no new best since epoch {best_epoch} (patience {patience})")
+        return True
 
     @torch.no_grad()
     def test_component(self, name: str) -> Logs:

@@ -14,7 +14,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from data.episode import Episode
 from data.dataset import Dataset
 
-def convert_data(src_dir, dst_dir, crop=True):
+def convert_data(src_dir, dst_dir, crop=True, ttc_column="obs_ttc"):
+    """ttc_column: the CSV column stored as the TTC label (info['obs_ttc']), e.g. ttc_exact or ttc_path."""
     src_dir = Path(src_dir)
     dst_dir = Path(dst_dir)
     dst_dir.mkdir(parents=True, exist_ok=True)
@@ -114,8 +115,10 @@ def convert_data(src_dir, dst_dir, crop=True):
             info = {
                 "final_observation": obs_all[T-1]
             }
-            if "obs_ttc" in df:
-                raw_ttc = df.obs_ttc.values[:T-1].astype(np.float32)
+            if ttc_column != "obs_ttc" and ttc_column not in df:
+                raise ValueError(f"{csv_file} has no {ttc_column} column")
+            if ttc_column in df:
+                raw_ttc = df[ttc_column].values[:T-1].astype(np.float32)
                 # Clean any negative or invalid values (e.g. -1 meaning no lead vehicle -> map to 5.0s)
                 raw_ttc = np.where((raw_ttc < 0) | np.isnan(raw_ttc), 5.0, raw_ttc)
                 info["obs_ttc"] = torch.from_numpy(raw_ttc)

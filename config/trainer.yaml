@@ -54,6 +54,7 @@ static_dataset:
 training:
   should: True
   num_final_epochs: 50
+  early_stop_patience: 0 # stop after this many epochs without a new best.pt; 0 trains every epoch
   cache_in_ram: True
   num_workers_data_loaders: 16
   model_free: False # if True, turn off world_model training and RL in imagination

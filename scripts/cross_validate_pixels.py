@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def training_command(dataset, run, fold, *, resume=False, epochs=50, workers=8,
                      pixel_mask_gain=0.0, pixel_mae_weight=0.0, diffusion_mse_weight=1.0, ttc_loss_weight=0.0,
-                     dense_bottleneck_dim=0, kinemamba_unet=False, autoregressive_steps=1):
+                     dense_bottleneck_dim=0, kinemamba_unet=False, autoregressive_steps=1,
+                     early_stop_patience=0):
     command = [sys.executable, str(ROOT / "src/main.py"),
                f"static_dataset.path={dataset}", f"hydra.run.dir={run}",
                "initialization.path_to_ckpt=null", "agent.denoiser.sigma_data=0.15",
@@ -37,6 +38,7 @@ def training_command(dataset, run, fold, *, resume=False, epochs=50, workers=8,
                # Keep a checkpoint every 5 epochs (the last 11 are kept), so the epoch curve survives.
                "checkpointing.save_agent_every=5",
                f"common.seed={fold}", "common.devices=all", "wandb.mode=disabled",
+               f"training.early_stop_patience={early_stop_patience}",
                f"training.num_final_epochs={epochs}", f"training.num_workers_data_loaders={workers}",
                "training.cache_in_ram=False", "training.compile_wm=False"]
     if resume:
@@ -81,7 +83,8 @@ def run_fold(args):
                                    ttc_loss_weight=args.ttc_loss_weight,
                                    dense_bottleneck_dim=args.dense_bottleneck_dim,
                                    kinemamba_unet=args.kinemamba_unet,
-                                   autoregressive_steps=args.autoregressive_steps), cwd=ROOT, check=True)
+                                   autoregressive_steps=args.autoregressive_steps,
+                                   early_stop_patience=args.early_stop_patience), cwd=ROOT, check=True)
     evaluation = run / "pixel_eval"
     if (evaluation / "summary.json").is_file():
         print(f"Fold evaluation already complete: {evaluation}")
@@ -144,6 +147,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--fold", type=int, choices=range(5))
     parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--early-stop-patience", type=int, default=0,
+                        help="Stop after this many epochs without a new best.pt; 0 trains every epoch")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--pixel-mask-gain", type=float, default=0.0)

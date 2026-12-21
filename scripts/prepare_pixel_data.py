@@ -63,13 +63,15 @@ def make_subset(episodes, destination):
     subset.save_to_default_path()
 
 
-def prepare(source, output, seed=0, crop=True):
+def prepare(source, output, seed=0, crop=True, ttc_column="obs_ttc"):
     source, output = Path(source).resolve(), Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     manifest = {"version": 2, "source": str(source), "seed": seed,
                 "raw": source_manifest(source)}
     if not crop:
         manifest["crop"] = False  # Absent for cropped data, so older prepared directories stay valid.
+    if ttc_column != "obs_ttc":
+        manifest["ttc_column"] = ttc_column  # Absent for the default, for the same reason.
     # An array job and the meeting evaluation can safely request the same preparation.
     with output.with_name(output.name + ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -80,7 +82,7 @@ def prepare(source, output, seed=0, crop=True):
             return output
         with tempfile.TemporaryDirectory(prefix=output.name + ".", dir=output.parent) as tmp:
             stage = Path(tmp) / "data"
-            convert_data(source, stage, crop=crop)
+            convert_data(source, stage, crop=crop, ttc_column=ttc_column)
             datasets = {}
             for split in ("train", "test"):
                 ds = Dataset(stage / split)
@@ -128,5 +130,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-crop", action="store_true",
                         help="Resize the whole frame like KineMamba instead of cropping rows 60-150 first")
+    parser.add_argument("--ttc-column", default="obs_ttc",
+                        help="CSV column used as the TTC label: obs_ttc (lane-binned), ttc_exact or ttc_path")
     args = parser.parse_args()
-    print(prepare(args.source, args.output, args.seed, crop=not args.no_crop))
+    print(prepare(args.source, args.output, args.seed, crop=not args.no_crop, ttc_column=args.ttc_column))
