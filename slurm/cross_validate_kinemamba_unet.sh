@@ -37,7 +37,8 @@ source /home/khek.do/diamond/.venv/bin/activate
 # (ttc_exact: frozen motion; ttc_path: lane-following paths). Unset: the original data and its obs_ttc label.
 case "${DATASET:-}" in
     exact|path)
-        SOURCE=/blue/iruchkin/khek.do/dataset_eps_2000_200steps_ttc_$DATASET
+        # The raw folder is flat; *_split holds symlinks with episodes 1-1800 in train/ and 1801-2000 in test/.
+        SOURCE=/blue/iruchkin/khek.do/dataset_eps_2000_200steps_ttc_${DATASET}_split
         PREPARED=/blue/iruchkin/khek.do/diamond_dataset_2000_200steps_ttc_${DATASET}_kfold_full
         TTC_COLUMN=ttc_$DATASET ;;
     "")
