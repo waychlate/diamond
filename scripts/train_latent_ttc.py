@@ -116,7 +116,6 @@ def extract_latents_for_sequence(
     return flat_z.reshape(b, context_len, *flat_z.shape[1:])
 
 
-@torch.no_grad()
 def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1):
     """Label-independent TTC scores. Skill = 1 - MAE / MAE of always guessing the scored targets' median (0: no better
     than a constant, 1: perfect); comparable across labels with different scales. Near-term rows (target < near seconds)
@@ -132,6 +131,7 @@ def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1):
             "near_term_mean_overestimate": over.mean().item() if close.any() else float("nan")}
 
 
+@torch.no_grad()
 def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info, device, chunk=64):
     """TTC MAE over every window of every episode in a split: one prediction per target frame from frame num_cond on."""
     ttc_head.eval()

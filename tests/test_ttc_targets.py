@@ -46,6 +46,7 @@ class TtcTargetTests(unittest.TestCase):
 
         class Head(torch.nn.Module):
             def forward(self, latents):
+                assert not torch.is_grad_enabled(), "evaluation must run under no_grad or it keeps the graph (OOM on a real model)"
                 return latents.flatten(1)[:, :1], None  # Predicts the last context frame's index.
 
         with tempfile.TemporaryDirectory() as temporary:
