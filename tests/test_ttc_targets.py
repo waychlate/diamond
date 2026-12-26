@@ -9,7 +9,7 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from train_latent_ttc import compute_ttc_targets_for_batch, evaluate_test_split
+from train_latent_ttc import compute_ttc_targets_for_batch, evaluate_test_split, ttc_safety_metrics
 
 
 class TtcTargetTests(unittest.TestCase):
@@ -24,6 +24,17 @@ class TtcTargetTests(unittest.TestCase):
         self.assertEqual(nxt[0, :, 0].tolist(), [3, 4, 5, 6])
         self.assertEqual(now_mask[0].tolist(), mask[0, 2:6].tolist())
         self.assertEqual(nxt_mask[0].tolist(), mask[0, 3:7].tolist())
+
+    def test_safety_metrics_score_against_the_median_and_flag_late_warnings(self):
+        target = torch.tensor([1.0, 2.0, 3.0, 21.0])
+        constant = ttc_safety_metrics(torch.full_like(target, 2.5), target)  # median of 1, 2, 3, 21
+        self.assertAlmostEqual(constant["ttc_median_baseline_mae"], (1.5 + 0.5 + 0.5 + 18.5) / 4)
+        self.assertAlmostEqual(constant["ttc_skill"], 0.0)
+        self.assertEqual(ttc_safety_metrics(target, target)["ttc_skill"], 1.0)
+        late = ttc_safety_metrics(torch.tensor([1.05, 3.0, 2.0, 0.0]), target)  # near-term rows: 1, 2, 3
+        self.assertAlmostEqual(late["near_term_fraction"], 0.75)
+        self.assertAlmostEqual(late["near_term_overestimate_rate"], 1 / 3)  # 1.05 is within tolerance, 3.0 > 2.0 is not
+        self.assertAlmostEqual(late["near_term_mean_overestimate"], (0.05 + 1.0 + 0.0) / 3, places=6)
 
     def test_full_evaluation_scores_every_window_once(self):
         frames = torch.arange(10).float().view(10, 1, 1, 1).expand(10, 3, 2, 2)

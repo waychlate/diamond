@@ -117,12 +117,27 @@ def extract_latents_for_sequence(
 
 
 @torch.no_grad()
+def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1):
+    """Label-independent TTC scores. Skill = 1 - MAE / MAE of always guessing the scored targets' median (0: no better
+    than a constant, 1: perfect); comparable across labels with different scales. Near-term rows (target < near seconds)
+    measure the dangerous error: predicting more time than there is (by more than tolerance)."""
+    mae = (pred - target).abs().mean().item()
+    baseline = (target - target.median()).abs().mean().item()
+    close = target < near
+    over = (pred[close] - target[close]).clamp(min=0)
+    return {"ttc_median_baseline_mae": baseline, "ttc_skill": 1 - mae / baseline if baseline > 0 else float("nan"),
+            "near_term_seconds": near, "near_term_fraction": close.float().mean().item(),
+            "near_term_mae": (pred[close] - target[close]).abs().mean().item() if close.any() else float("nan"),
+            "near_term_overestimate_rate": (over > tolerance).float().mean().item() if close.any() else float("nan"),
+            "near_term_mean_overestimate": over.mean().item() if close.any() else float("nan")}
+
+
 def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info, device, chunk=64):
     """TTC MAE over every window of every episode in a split: one prediction per target frame from frame num_cond on."""
     ttc_head.eval()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    rows, total, count = [], 0.0, 0
+    rows, total, count, preds, targets = [], 0.0, 0, [], []
     for episode_id in tqdm(range(dataset.num_episodes), desc="TTC test episodes"):
         episode = dataset.load_episode(episode_id)
         ttc = episode.info["obs_ttc"].float()
@@ -137,6 +152,7 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
             pred, _ = ttc_head(agent.denoiser.extract_latent(windows, actions))
             target = torch.stack([ttc[t + num_cond - 1 + offset] for t in part]).to(device).clamp(min=0.0)
             errors.append((pred.squeeze(-1) - target).abs().cpu())
+            preds.append(pred.squeeze(-1).cpu()); targets.append(target.cpu())
         errors = torch.cat(errors)
         rows.append({"episode_id": episode_id, "transitions": len(errors), "ttc_mae": errors.mean().item()})
         total += errors.sum().item()
@@ -149,6 +165,7 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
     summary = {**info, "target_offset": offset, "conditioning_frames": num_cond, "episodes": len(rows),
                "transitions": count, "ttc_mae": total / count, "ttc_mae_episode_mean": float(per_episode.mean()),
                "ttc_mae_episode_std": float(per_episode.std(ddof=1)), "unit": "seconds",
+               **ttc_safety_metrics(torch.cat(preds), torch.cat(targets)),
                "note": "Targets start at frame num_cond. obs_ttc has no entry for the final observation, so the last frame is not scored."}
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(f"TTC MAE over {count:,} transitions: {summary['ttc_mae']:.4f}s")
