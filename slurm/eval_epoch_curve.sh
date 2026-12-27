@@ -27,7 +27,7 @@ RUN=/blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_parity_smoke/fold_
 EPOCH=$(printf "%05d" "$SLURM_ARRAY_TASK_ID")
 
 python -u scripts/evaluate_pixels.py \
-    --dataset /blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold/folds/fold_0/test \
+    --dataset /blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold/folds/fold_0/test \
     --checkpoint "$RUN/checkpoints/agent_versions/agent_epoch_$EPOCH.pt" \
     --config "$RUN/config/trainer.yaml" \
     --checkpoint-training-sigma 0.15 --sigma-data 0.15 \

@@ -9,13 +9,13 @@ cd "$(dirname "$0")/.."
 for dataset in exact path; do
     # The raw folders are flat; preparation (like KineMamba's make_cv_folds.py) reads train/ and test/.
     # Episodes 1-1800 -> train/, 1801-2000 -> test/ as symlinks. Folds pool both in order, so this only names them.
-    src=/blue/iruchkin/khek.do/dataset_eps_2000_200steps_ttc_$dataset
+    src=/blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_$dataset
     dst=${src}_split
     if [ ! -d "$dst" ]; then
         mkdir -p "$dst.tmp/train" "$dst.tmp/test"
         for f in "$src"/episode_*; do
             n=$(basename "$f" | cut -d_ -f2)
-            if [ $((10#$n)) -le 1800 ]; then ln -s "$f" "$dst.tmp/train/"; else ln -s "$f" "$dst.tmp/test/"; fi
+            if [ $((10#$n)) -le 1800 ]; then ln -sr "$f" "$dst.tmp/train/"; else ln -sr "$f" "$dst.tmp/test/"; fi
         done
         mv "$dst.tmp" "$dst"
     fi

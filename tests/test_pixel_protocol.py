@@ -98,6 +98,11 @@ class PixelProtocolTests(unittest.TestCase):
             self.assertEqual(holdout.num_episodes, 2)
             with self.assertRaises(ValueError):
                 prepare(source, output, seed=1)
+            moved = root / "moved"
+            output.rename(moved)  # Relative links keep a prepared directory usable after a move.
+            ds = Dataset(moved / "folds" / "fold_0" / "train")
+            ds.load_from_default_path()
+            self.assertEqual(len(ds.load_episode(0)), 6)
 
     def test_no_crop_resizes_the_whole_frame_like_kinemamba(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -7,7 +7,7 @@
 #   bash slurm/launch_size_sweep.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -d /blue/iruchkin/khek.do/dataset_eps_2000_200steps_ttc_path_split ] || { echo "Run slurm/launch_ttc_datasets.sh first" >&2; exit 1; }
+[ -d /blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_path_split ] || { echo "Run slurm/launch_ttc_datasets.sh first" >&2; exit 1; }
 for width in 1664 3392 4672 11904; do
     sbatch --job-name="diamond_size_d$width" --export=ALL,DATASET=path,DENSE=$width slurm/cross_validate_kinemamba_unet.sh
 done

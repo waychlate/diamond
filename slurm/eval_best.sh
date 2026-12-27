@@ -23,7 +23,7 @@ module load cuda/12.1.1
 source /home/khek.do/diamond/.venv/bin/activate
 
 R=${R:-/blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_parity_gain40_smoke/fold_0}
-DATA=${DATA:-/blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold/folds/fold_0/test}
+DATA=${DATA:-/blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold/folds/fold_0/test}
 
 python -u scripts/evaluate_pixels.py \
     --dataset "$DATA" \

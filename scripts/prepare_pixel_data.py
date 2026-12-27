@@ -8,6 +8,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -112,12 +113,12 @@ def prepare(source, output, seed=0, crop=True, ttc_column="obs_ttc"):
             (stage / "cv_folds.json").write_text(json.dumps({
                 "seed": seed, "n_folds": 5, "data_dir": str(source),
                 "n_episodes": len(pooled), "folds": folds}, indent=2) + "\n")
-            # Links must point at the final location, not the temporary staging directory.
+            # Relative links: they survive the rename out of staging and any later move of the whole directory.
             for link in (stage / "folds").rglob("*.pt"):
                 if link.is_symlink():
-                    relative = link.resolve().relative_to(stage)
+                    target = os.path.relpath(link.resolve(), link.parent)
                     link.unlink()
-                    link.symlink_to(output / relative)
+                    link.symlink_to(target)
             (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
             stage.rename(output)
     return output

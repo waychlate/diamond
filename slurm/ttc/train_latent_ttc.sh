@@ -31,8 +31,8 @@ source .venv/bin/activate
 
 # 1. (Optional) Convert raw dataset if not already converted
 # python scripts/convert_and_process.py \
-#     --src_dir /blue/iruchkin/khek.do/dataset_episodes_1000 \
-#     --dst_dir /blue/iruchkin/khek.do/diamond_dataset_mcts
+#     --src_dir /blue/iruchkin/khek.do/data/dataset_episodes_1000 \
+#     --dst_dir /blue/iruchkin/khek.do/data/diamond_dataset_mcts
 
 # 1. Train Latent TTC Head directly from DIAMOND UNet bottleneck features (UNCAPPED)
 echo "--- Starting Latent TTC Head Training ---"

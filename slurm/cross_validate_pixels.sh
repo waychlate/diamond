@@ -24,8 +24,8 @@ module load cuda/12.1.1
 source /home/khek.do/diamond/.venv/bin/activate
 
 python -u scripts/prepare_pixel_data.py \
-    --source /blue/iruchkin/khek.do/dataset_episodes_1000_200steps \
-    --output /blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold_full \
+    --source /blue/iruchkin/khek.do/data/dataset_episodes_1000_200steps \
+    --output /blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold_full \
     --seed 0 \
     --no-crop
 
@@ -33,7 +33,7 @@ python -u scripts/prepare_pixel_data.py \
 # To resume, add --resume to this command and keep the same --output directory.
 # For a new experiment, change --output instead.
 python -u scripts/cross_validate_pixels.py \
-    --data /blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold_full \
+    --data /blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold_full \
     --output /blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_parity_gain40 \
     --epochs 25 \
     --workers 8 \

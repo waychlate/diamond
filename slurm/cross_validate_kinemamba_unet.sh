@@ -38,12 +38,12 @@ source /home/khek.do/diamond/.venv/bin/activate
 case "${DATASET:-}" in
     exact|path)
         # The raw folder is flat; *_split holds symlinks with episodes 1-1800 in train/ and 1801-2000 in test/.
-        SOURCE=/blue/iruchkin/khek.do/dataset_eps_2000_200steps_ttc_${DATASET}_split
-        PREPARED=/blue/iruchkin/khek.do/diamond_dataset_2000_200steps_ttc_${DATASET}_kfold_full
+        SOURCE=/blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_${DATASET}_split
+        PREPARED=/blue/iruchkin/khek.do/data/diamond_dataset_2000_200steps_ttc_${DATASET}_kfold_full
         TTC_COLUMN=ttc_$DATASET ;;
     "")
-        SOURCE=/blue/iruchkin/khek.do/dataset_episodes_1000_200steps
-        PREPARED=/blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold_full
+        SOURCE=/blue/iruchkin/khek.do/data/dataset_episodes_1000_200steps
+        PREPARED=/blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold_full
         TTC_COLUMN=obs_ttc ;;
     *) echo "DATASET must be exact, path or unset" >&2; exit 1 ;;
 esac

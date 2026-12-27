@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 B=/blue/iruchkin/khek.do
 for dataset in exact path; do
     R=$B/diamond_pixel_results/cv_kinemamba_unet_ttc_pw05_gain40_$dataset/fold_0
-    DATA=$B/diamond_dataset_2000_200steps_ttc_${dataset}_kfold_full/folds/fold_0/test
+    DATA=$B/data/diamond_dataset_2000_200steps_ttc_${dataset}_kfold_full/folds/fold_0/test
     [ -z "${ONLY:-}" ] || [ "$ONLY" = pixels ] && \
     sbatch --job-name="eval_best_$dataset" --time=06:00:00 --export=ALL,R=$R,DATA=$DATA slurm/eval_best.sh
     [ -z "${ONLY:-}" ] || [ "$ONLY" = rollout ] && \

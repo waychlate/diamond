@@ -24,7 +24,7 @@ module load cuda/12.1.1
 source /home/khek.do/diamond/.venv/bin/activate
 
 R=${R:-/blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_unet_gain40/fold_0}
-DATA=${DATA:-/blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold_full/folds/fold_0/test}
+DATA=${DATA:-/blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold_full/folds/fold_0/test}
 CKPT=${CKPT:-best.pt}
 HORIZON=${HORIZON:-20}
 

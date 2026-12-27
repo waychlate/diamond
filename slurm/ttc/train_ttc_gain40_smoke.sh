@@ -28,7 +28,7 @@ R=/blue/iruchkin/khek.do/diamond_pixel_results/cv_kinemamba_parity_gain40_smoke/
 python -u scripts/train_latent_ttc.py \
     --checkpoint "$R/checkpoints/best.pt" \
     --config "$R/config/trainer.yaml" \
-    --dataset_path /blue/iruchkin/khek.do/diamond_dataset_1000_200steps_kfold/folds/fold_0 \
+    --dataset_path /blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold/folds/fold_0 \
     --save_path "$R/ttc_head/best_ttc.pt" \
     --eval_output "$R/ttc_head/eval" \
     --target_offset 1 \
