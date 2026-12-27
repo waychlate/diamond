@@ -36,16 +36,16 @@ source /home/khek.do/diamond/.venv/bin/activate
 # DATASET=exact or DATASET=path trains on the 2000-episode regenerated data with that continuous TTC label
 # (ttc_exact: frozen motion; ttc_path: lane-following paths). Unset: the original data and its obs_ttc label.
 case "${DATASET:-}" in
-    exact|path)
+    exact|path|exact_neg1|path_neg1)  # _neg1: the same episodes with no collision stored as -1 instead of 21
         # The raw folder is flat; *_split holds symlinks with episodes 1-1800 in train/ and 1801-2000 in test/.
         SOURCE=/blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_${DATASET}_split
         PREPARED=/blue/iruchkin/khek.do/data/diamond_dataset_2000_200steps_ttc_${DATASET}_kfold_full
-        TTC_COLUMN=ttc_$DATASET ;;
+        TTC_COLUMN=ttc_${DATASET%_neg1} ;;
     "")
         SOURCE=/blue/iruchkin/khek.do/data/dataset_episodes_1000_200steps
         PREPARED=/blue/iruchkin/khek.do/data/diamond_dataset_1000_200steps_kfold_full
         TTC_COLUMN=obs_ttc ;;
-    *) echo "DATASET must be exact, path or unset" >&2; exit 1 ;;
+    *) echo "DATASET must be exact, path, exact_neg1, path_neg1 or unset" >&2; exit 1 ;;
 esac
 
 python -u scripts/prepare_pixel_data.py \

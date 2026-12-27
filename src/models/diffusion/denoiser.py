@@ -138,7 +138,8 @@ class Denoiser(nn.Module):
         if self.ttc_head is not None:
             if not all("obs_ttc" in info for info in batch.info):
                 raise ValueError("ttc_loss_weight > 0 needs obs_ttc in the dataset")
-            ttc = torch.stack([info["obs_ttc"] for info in batch.info]).to(self.device).float().clamp(min=0.0)
+            # Unclamped, as in KineMamba: in the neg1 data -1 (no collision) is a target like any other.
+            ttc = torch.stack([info["obs_ttc"] for info in batch.info]).to(self.device).float()
         loss = next(self.inner_model.parameters()).sum() * 0.0
         diffusion_mse = 0
         pixel_mae = 0

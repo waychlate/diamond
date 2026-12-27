@@ -35,6 +35,8 @@ class TtcTargetTests(unittest.TestCase):
         self.assertAlmostEqual(late["near_term_fraction"], 0.75)
         self.assertAlmostEqual(late["near_term_overestimate_rate"], 1 / 3)  # 1.05 is within tolerance, 3.0 > 2.0 is not
         self.assertAlmostEqual(late["near_term_mean_overestimate"], (0.05 + 1.0 + 0.0) / 3, places=6)
+        neg1 = ttc_safety_metrics(torch.tensor([1.0, 0.0]), torch.tensor([1.0, -1.0]))  # -1: no collision
+        self.assertAlmostEqual(neg1["near_term_fraction"], 0.5)
 
     def test_full_evaluation_scores_every_window_once(self):
         frames = torch.arange(10).float().view(10, 1, 1, 1).expand(10, 3, 2, 2)

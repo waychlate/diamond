@@ -119,10 +119,11 @@ def extract_latents_for_sequence(
 def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1):
     """Label-independent TTC scores. Skill = 1 - MAE / MAE of always guessing the scored targets' median (0: no better
     than a constant, 1: perfect); comparable across labels with different scales. Near-term rows (target < near seconds)
-    measure the dangerous error: predicting more time than there is (by more than tolerance)."""
+    measure the dangerous error: predicting more time than there is (by more than tolerance). A negative target
+    (-1, the neg1 data's "no collision") is never near-term."""
     mae = (pred - target).abs().mean().item()
     baseline = (target - target.median()).abs().mean().item()
-    close = target < near
+    close = (target >= 0) & (target < near)
     over = (pred[close] - target[close]).clamp(min=0)
     return {"ttc_median_baseline_mae": baseline, "ttc_skill": 1 - mae / baseline if baseline > 0 else float("nan"),
             "near_term_seconds": near, "near_term_fraction": close.float().mean().item(),
@@ -150,7 +151,7 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
             windows = torch.stack([obs[t:t + num_cond] for t in part])
             actions = torch.stack([act[t:t + num_cond] for t in part])
             pred, _ = ttc_head(agent.denoiser.extract_latent(windows, actions))
-            target = torch.stack([ttc[t + num_cond - 1 + offset] for t in part]).to(device).clamp(min=0.0)
+            target = torch.stack([ttc[t + num_cond - 1 + offset] for t in part]).to(device)
             errors.append((pred.squeeze(-1) - target).abs().cpu())
             preds.append(pred.squeeze(-1).cpu()); targets.append(target.cpu())
         errors = torch.cat(errors)

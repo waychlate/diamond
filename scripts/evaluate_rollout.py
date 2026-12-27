@@ -121,7 +121,7 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
             mask = build_mask_from_fullres(targets[:, k], targets.shape[-2], targets.shape[-1])
             part = error_totals(predictions[:, k], targets[:, k], mask)
             if score_ttc:
-                target_ttc = torch.stack([w[2][num_cond + k] for w in batch]).to(device).clamp(min=0.0)
+                target_ttc = torch.stack([w[2][num_cond + k] for w in batch]).to(device)
                 part["ttc_absolute_error"] = (pred_ttc[:, k] - target_ttc).double().abs().sum().item()
             add_totals(steps[k], part)
             for i in range(len(batch)):
@@ -170,7 +170,7 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
         "kinemamba_scale": "*_mae_kinemamba_scale = MAE / 2, pixels in [-0.5, 0.5]",
         "aggregation": "per step: sum of absolute errors over sum of pixels or mask weights; overall pools all steps",
         "mask": "KineMamba 0c7566d soft vehicle mask; blue=1, green=0.6; target-derived",
-        "ttc": ("TTC head trained jointly, read from each step's (partly predicted) context; seconds, targets clamped at 0"
+        "ttc": ("TTC head trained jointly, read from each step's (partly predicted) context; seconds, targets unclamped (-1 = no collision in the neg1 data)"
                 if score_ttc else "not scored: the run has no jointly trained TTC head or the data has no obs_ttc"),
         "checkpoint": str(checkpoint), "dataset": str(dataset_path), "seed": seed, "batch_size": batch_size,
         "sampler_order": order, "evaluation_sigma_data": sigma_data, "conditioning_frames": num_cond,

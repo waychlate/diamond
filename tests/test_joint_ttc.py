@@ -66,6 +66,14 @@ class JointTtcTests(unittest.TestCase):
         self.assertGreater(counted["loss_ttc"].item(), 1e4)
         self.assertLess(skipped["loss_ttc"].item(), 100)
 
+    def test_negative_targets_are_kept(self):
+        # neg1 data: -1 means no collision and must not be clamped to 0 (collision now).
+        zero = [torch.tensor([0.0, 0.0, 0.0])] * 2
+        neg = [torch.tensor([0.0, 0.0, -1e4])] * 2
+        _, at_zero, _ = gradients(1.0, batch(zero))
+        _, at_neg, _ = gradients(1.0, batch(neg))
+        self.assertGreater(at_neg["loss_ttc"].item() - at_zero["loss_ttc"].item(), 1e3)
+
     def test_off_by_default_and_needs_obs_ttc_when_on(self):
         self.assertFalse(any("ttc_head" in key for key in real_denoiser(0.0).state_dict()))
         with self.assertRaisesRegex(ValueError, "obs_ttc"):

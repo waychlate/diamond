@@ -6,7 +6,7 @@
 # Run from the checkout: bash slurm/launch_ttc_datasets.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for dataset in exact path; do
+for dataset in ${DATASETS:-exact path}; do  # e.g. DATASETS=path_neg1 bash slurm/launch_ttc_datasets.sh
     # The raw folders are flat; preparation (like KineMamba's make_cv_folds.py) reads train/ and test/.
     # Episodes 1-1800 -> train/, 1801-2000 -> test/ as symlinks. Folds pool both in order, so this only names them.
     src=/blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_$dataset
