@@ -116,20 +116,29 @@ def extract_latents_for_sequence(
     return flat_z.reshape(b, context_len, *flat_z.shape[1:])
 
 
-def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1):
+def ttc_safety_metrics(pred, target, near=5.0, tolerance=0.1, horizon=20.0):
     """Label-independent TTC scores. Skill = 1 - MAE / MAE of always guessing the scored targets' median (0: no better
     than a constant, 1: perfect); comparable across labels with different scales. Near-term rows (target < near seconds)
     measure the dangerous error: predicting more time than there is (by more than tolerance). A negative target
-    (-1, the neg1 data's "no collision") is never near-term."""
+    (-1, the neg1 data's "no collision") is never near-term.
+    Collision rows (0 <= target <= horizon) leave out "no collision", stored as 21 or as -1, so collision_mae and the
+    near-term scores compare runs trained on either label; ttc_mae and ttc_skill do not. A prediction counts as "no
+    collision" past the midpoint between the label's value for it and the nearest real TTC (> 20.5, or < -0.5)."""
     mae = (pred - target).abs().mean().item()
     baseline = (target - target.median()).abs().mean().item()
     close = (target >= 0) & (target < near)
     over = (pred[close] - target[close]).clamp(min=0)
+    collision = (target >= 0) & (target <= horizon)
+    says_none = pred < -0.5 if (target < 0).any() else pred > horizon + 0.5
+    share = lambda rows: says_none[rows].float().mean().item() if rows.any() else float("nan")
     return {"ttc_median_baseline_mae": baseline, "ttc_skill": 1 - mae / baseline if baseline > 0 else float("nan"),
             "near_term_seconds": near, "near_term_fraction": close.float().mean().item(),
             "near_term_mae": (pred[close] - target[close]).abs().mean().item() if close.any() else float("nan"),
             "near_term_overestimate_rate": (over > tolerance).float().mean().item() if close.any() else float("nan"),
-            "near_term_mean_overestimate": over.mean().item() if close.any() else float("nan")}
+            "near_term_mean_overestimate": over.mean().item() if close.any() else float("nan"),
+            "collision_fraction": collision.float().mean().item(),
+            "collision_mae": (pred[collision] - target[collision]).abs().mean().item() if collision.any() else float("nan"),
+            "no_collision_recall": share(~collision), "near_term_called_no_collision": share(close)}
 
 
 @torch.no_grad()
@@ -138,7 +147,7 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
     ttc_head.eval()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    rows, total, count, preds, targets = [], 0.0, 0, [], []
+    rows, total, count, preds, targets, episode_ids, frames = [], 0.0, 0, [], [], [], []
     for episode_id in tqdm(range(dataset.num_episodes), desc="TTC test episodes"):
         episode = dataset.load_episode(episode_id)
         ttc = episode.info["obs_ttc"].float()
@@ -155,6 +164,8 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
             errors.append((pred.squeeze(-1) - target).abs().cpu())
             preds.append(pred.squeeze(-1).cpu()); targets.append(target.cpu())
         errors = torch.cat(errors)
+        episode_ids += [episode_id] * len(starts)
+        frames += [t + num_cond - 1 + offset for t in starts]
         rows.append({"episode_id": episode_id, "transitions": len(errors), "ttc_mae": errors.mean().item()})
         total += errors.sum().item()
         count += len(errors)
@@ -162,6 +173,9 @@ def evaluate_test_split(agent, ttc_head, dataset, num_cond, offset, output, info
         writer = csv.DictWriter(handle, fieldnames=["episode_id", "transitions", "ttc_mae"])
         writer.writeheader()
         writer.writerows(rows)
+    # Every scored row, so a new metric needs no GPU.
+    np.savez_compressed(output / "predictions.npz", episode_id=np.array(episode_ids), target_frame=np.array(frames),
+                        prediction=torch.cat(preds).numpy(), target=torch.cat(targets).numpy())
     per_episode = np.array([r["ttc_mae"] for r in rows])
     summary = {**info, "target_offset": offset, "conditioning_frames": num_cond, "episodes": len(rows),
                "transitions": count, "ttc_mae": total / count, "ttc_mae_episode_mean": float(per_episode.mean()),

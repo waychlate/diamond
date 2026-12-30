@@ -12,6 +12,8 @@ for dataset in ${DATASETS:-exact path}; do  # e.g. DATASETS=path_neg1 bash slurm
     src=/blue/iruchkin/khek.do/data/dataset_eps_2000_200steps_ttc_$dataset
     dst=${src}_split
     if [ ! -d "$dst" ]; then
+        compgen -G "$src/episode_*" >/dev/null || { echo "No episode_* files in $src" >&2; exit 1; }
+        rm -rf "$dst.tmp"  # left over from an interrupted run
         mkdir -p "$dst.tmp/train" "$dst.tmp/test"
         for f in "$src"/episode_*; do
             n=$(basename "$f" | cut -d_ -f2)

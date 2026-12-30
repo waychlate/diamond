@@ -5,6 +5,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
+import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,16 @@ class TtcTargetTests(unittest.TestCase):
         neg1 = ttc_safety_metrics(torch.tensor([1.0, 0.0]), torch.tensor([1.0, -1.0]))  # -1: no collision
         self.assertAlmostEqual(neg1["near_term_fraction"], 0.5)
 
+    def test_collision_scores_agree_between_the_21_and_neg1_labels(self):
+        pred = torch.tensor([1.5, 12.0, 0.0, -1.0])
+        for none in (21.0, -1.0):
+            scores = ttc_safety_metrics(pred, torch.tensor([1.0, 10.0, none, none]))
+            self.assertAlmostEqual(scores["collision_fraction"], 0.5)
+            self.assertAlmostEqual(scores["collision_mae"], 1.25)
+            self.assertAlmostEqual(scores["near_term_mae"], 0.5)
+            self.assertAlmostEqual(scores["no_collision_recall"], 0.5 if none < 0 else 0.0)
+            self.assertEqual(scores["near_term_called_no_collision"], 0.0)
+
     def test_full_evaluation_scores_every_window_once(self):
         frames = torch.arange(10).float().view(10, 1, 1, 1).expand(10, 3, 2, 2)
         episode = SimpleNamespace(obs=frames, act=torch.zeros(10, dtype=torch.long),
@@ -59,6 +70,10 @@ class TtcTargetTests(unittest.TestCase):
             self.assertEqual(summary["transitions"], 12)
             self.assertAlmostEqual(summary["ttc_mae"], 1.5, places=6)
             self.assertEqual(json.loads((output / "summary.json").read_text())["episodes"], 2)
+            saved = np.load(output / "predictions.npz")
+            self.assertEqual(saved["target_frame"].tolist(), [4, 5, 6, 7, 8, 9] * 2)
+            self.assertEqual(saved["episode_id"].tolist(), [0] * 6 + [1] * 6)
+            self.assertEqual((saved["target"] - saved["prediction"]).tolist(), [1.5] * 12)
 
 
 if __name__ == "__main__":

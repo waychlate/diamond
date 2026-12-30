@@ -122,14 +122,20 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
             part = error_totals(predictions[:, k], targets[:, k], mask)
             if score_ttc:
                 target_ttc = torch.stack([w[2][num_cond + k] for w in batch]).to(device)
-                part["ttc_absolute_error"] = (pred_ttc[:, k] - target_ttc).double().abs().sum().item()
+                ttc_error = (pred_ttc[:, k] - target_ttc).double().abs()
+                # "No collision" is 21 or -1 depending on the label; without it, runs on either label compare.
+                collision = (target_ttc >= 0) & (target_ttc <= 20)
+                part["ttc_absolute_error"] = ttc_error.sum().item()
+                part["ttc_collision_absolute_error"] = ttc_error[collision].sum().item()
+                part["ttc_collision_transitions"] = int(collision.sum().item())
             add_totals(steps[k], part)
             for i in range(len(batch)):
                 single = error_totals(predictions[i:i + 1, k], targets[i:i + 1, k], mask[i:i + 1])
                 add_totals(per_episode[offset + i], single)
                 row = with_mae(single)
                 episode_rows.append({"episode_id": episode_ids[offset + i], "step": k + 1,
-                                     "unmasked_mae": row["unmasked_mae"], "masked_mae": row["masked_mae"]})
+                                     "unmasked_mae": row["unmasked_mae"], "masked_mae": row["masked_mae"],
+                                     "mask_weight_channels": row["mask_weight_channels"]})
         for i in range(len(batch)):
             if offset + i < examples:
                 divider = np.zeros((targets.shape[-2], DIVIDER_WIDTH, 3), dtype=np.uint8)  # Black line between the two
@@ -141,6 +147,8 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
         row = with_mae(totals)
         if score_ttc:
             row["ttc_mae"] = totals["ttc_absolute_error"] / totals["transitions"]
+            row["ttc_collision_mae"] = (totals["ttc_collision_absolute_error"] / totals["ttc_collision_transitions"]
+                                        if totals["ttc_collision_transitions"] else None)
         return row
 
     per_step = [{"step": k + 1, "target_frame": num_cond + k, **metrics(s)} for k, s in enumerate(steps)]
@@ -148,13 +156,13 @@ def evaluate(dataset_path, checkpoint, output, *, config_path=None, horizon=20, 
     for s in steps:
         add_totals(overall, s)
     fields = ["step", "target_frame", "unmasked_mae", "masked_mae", "unmasked_mae_kinemamba_scale",
-              "masked_mae_kinemamba_scale"] + (["ttc_mae"] if score_ttc else [])
+              "masked_mae_kinemamba_scale"] + (["ttc_mae", "ttc_collision_mae"] if score_ttc else [])
     with (output / "steps.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         writer.writerows({key: row[key] for key in fields} for row in per_step)
     with (output / "episode_steps.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["episode_id", "step", "unmasked_mae", "masked_mae"])
+        writer = csv.DictWriter(handle, fieldnames=["episode_id", "step", "unmasked_mae", "masked_mae", "mask_weight_channels"])
         writer.writeheader()
         writer.writerows(episode_rows)
 
