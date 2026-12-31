@@ -53,7 +53,7 @@ python -u scripts/prepare_pixel_data.py \
     --output "$PREPARED" \
     --seed 0 \
     --no-crop \
-    --ttc-column "$TTC_COLUMN"
+    --ttc-column "$TTC_COLUMN" $([[ "${DATASET:-}" == *_neg1 ]] && echo --check-neg1)
 
 # Python reads the fold index from Slurm automatically and aggregates completed folds.
 # To resume, add --resume to this command and keep the same --output directory.

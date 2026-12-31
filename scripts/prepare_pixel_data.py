@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 import numpy as np
+import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -124,6 +125,23 @@ def prepare(source, output, seed=0, crop=True, ttc_column="obs_ttc"):
     return output
 
 
+def check_neg1_labels(prepared):
+    """Stop unless "no collision" is stored as -1 and nothing sits above 20 s. Also catches prepared data being reused
+    from before convert_and_process.py kept negative labels (it stored them as 5.0)."""
+    negative = above = total = 0
+    for fold in ("train", "test"):
+        dataset = Dataset(Path(prepared) / "folds/fold_0" / fold)
+        dataset.load_from_default_path()
+        for i in range(dataset.num_episodes):
+            # Read the label only; Episode.load would also unpack every frame.
+            ttc = torch.load(dataset._get_episode_path(i), map_location="cpu", weights_only=False)["info"]["obs_ttc"]
+            negative, above, total = negative + int((ttc == -1).sum()), above + int((ttc > 20).sum()), total + len(ttc)
+    if negative == 0 or above > 0:
+        raise ValueError(f"{prepared}: expected no collision to be -1, found {negative} labels at -1 and {above} above "
+                         f"20 s out of {total}. Move this directory aside and prepare it again.")
+    print(f"Label check passed: {negative:,} of {total:,} TTC labels are -1 (no collision), none above 20 s")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
@@ -133,5 +151,9 @@ if __name__ == "__main__":
                         help="Resize the whole frame like KineMamba instead of cropping rows 60-150 first")
     parser.add_argument("--ttc-column", default="obs_ttc",
                         help="CSV column used as the TTC label: obs_ttc (lane-binned), ttc_exact or ttc_path")
+    parser.add_argument("--check-neg1", action="store_true",
+                        help="Stop unless no collision is stored as -1 (the _neg1 datasets)")
     args = parser.parse_args()
     print(prepare(args.source, args.output, args.seed, crop=not args.no_crop, ttc_column=args.ttc_column))
+    if args.check_neg1:
+        check_neg1_labels(args.output)

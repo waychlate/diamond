@@ -119,8 +119,12 @@ def convert_data(src_dir, dst_dir, crop=True, ttc_column="obs_ttc"):
                 raise ValueError(f"{csv_file} has no {ttc_column} column")
             if ttc_column in df:
                 raw_ttc = df[ttc_column].values[:T-1].astype(np.float32)
-                # Clean any negative or invalid values (e.g. -1 meaning no lead vehicle -> map to 5.0s)
-                raw_ttc = np.where((raw_ttc < 0) | np.isnan(raw_ttc), 5.0, raw_ttc)
+                if ttc_column == "obs_ttc":
+                    # The original label's -1 or NaN means no lead vehicle; it has always been stored as 5.0 s.
+                    raw_ttc = np.where((raw_ttc < 0) | np.isnan(raw_ttc), 5.0, raw_ttc)
+                elif np.isnan(raw_ttc).any():
+                    raise ValueError(f"{csv_file} has missing {ttc_column} values")
+                # ttc_exact and ttc_path are stored as they are: in the neg1 data, -1 (no collision) is the target.
                 info["obs_ttc"] = torch.from_numpy(raw_ttc)
 
             if "crashed" in df:

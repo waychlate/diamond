@@ -15,6 +15,9 @@ import numpy as np
 BASE = "cv_kinemamba_unet_ttc_pw05_gain40_path"
 RUNS = {"55M": BASE, "75M": BASE + "_d1664", "130M": BASE + "_d3392", "170M": BASE + "_d4672",
         "400M": BASE + "_d11904", "55M, -1 label": BASE + "_neg1"}
+# Two separate questions, each against the 55M ttc_path run: model size, and how "no collision" is labelled.
+COMPARISONS = {"Model size (55M to 400M, ttc_path label)": ["55M", "75M", "130M", "170M", "400M"],
+               "No-collision label: 21 against -1 (both 55M)": ["55M", "55M, -1 label"]}
 
 
 def read_json(path):
@@ -83,10 +86,16 @@ def number(value, digits):
 
 
 def compare(root):
-    root = Path(root)
+    return "\n".join(["# DIAMOND model comparison, fold 0, best.pt\n",
+                      "Pixel MAE on KineMamba's [-0.5, 0.5] scale, TTC in seconds, lower is better unless noted. best.pt was "
+                      "chosen on these same validation episodes. One training seed per run. `-` = not scored yet.\n",
+                      *(section(Path(root), title, names) for title, names in COMPARISONS.items())])
+
+
+def section(root, title, names):
     loaded = {}
-    for name, folder in RUNS.items():
-        run = root / folder / "fold_0"
+    for name in names:
+        run = root / RUNS[name] / "fold_0"
         rows = ttc_rows(run)
         loaded[name] = {"best": read_json(run / "checkpoints/best.json") or {}, "cost": read_json(run / "model_cost_best.json") or {},
                         "pixels": read_json(run / "pixel_eval_best/summary.json") or {},
@@ -118,18 +127,16 @@ def compare(root):
                     cells.append("-")
             differences.append(cells)
     return "\n\n".join([
-        "# DIAMOND model comparison, fold 0, best.pt",
-        "Pixel MAE on KineMamba's [-0.5, 0.5] scale, TTC in seconds, lower is better unless noted. best.pt was chosen on "
-        "these same validation episodes. One training seed per run. `-` = not scored yet.",
-        "## Pixel MAE",
+        f"## {title}",
+        "### Pixel MAE",
         table(["Model", "Best epoch", "One-step unmasked", "One-step masked", "Rollout unmasked", "Rollout masked"], accuracy),
-        "## TTC",
+        "### TTC",
         table(["Model", "Collision-row MAE", "Near-term MAE (< 5 s)", "Near-term overestimate rate",
                "Near-term called no collision", "No-collision recall (higher is better)", "Rollout collision-row MAE",
                "All-row MAE (not comparable with the -1 label)"], ttc),
-        "## Difference from 55M (negative = better), 95% interval over episodes",
+        "### Difference from 55M (negative = better), 95% interval over episodes",
         table(["Model", "One-step unmasked", "One-step masked", "Collision-row TTC MAE", "Near-term TTC MAE"], differences),
-        "## Cost of one predicted frame (3 Euler passes, batch 1, pixels only)",
+        "### Cost of one predicted frame (3 Euler passes, batch 1, pixels only)",
         table(["Model", "Parameters with TTC head (M)", "Median latency (ms)", "p95 latency (ms)", "Peak memory (MB)", "GPU"], cost),
     ]) + "\n"
 

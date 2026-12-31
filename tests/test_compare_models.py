@@ -37,6 +37,9 @@ class CompareModelsTests(unittest.TestCase):
             self.assertIn("| 55M, -1 label | -0.12500 [-0.12500, -0.12500] | -0.12500 [-0.12500, -0.12500] | "
                           "-0.250 [-0.250, -0.250] | -0.250 [-0.250, -0.250] |", text)
             self.assertIn("| 400M | - | - | - | - |", text)
+            sizes, labels = text.split("\n## ")[1:]  # The -1 run is its own comparison, not part of the size sweep
+            self.assertNotIn("| 55M, -1 label |", sizes)
+            self.assertNotIn("| 400M |", labels)
 
     def test_different_targets_are_refused(self):
         with tempfile.TemporaryDirectory() as temporary:
